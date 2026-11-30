@@ -24,6 +24,12 @@ export interface DiscoveryStatusProviderReport {
   readonly id: string
   readonly name?: string
   readonly enabled: boolean
+  /** Raw configured format, echoed so misconfiguration is visible. */
+  readonly modelInfoFormat?: string
+  /** Set when the configured format is not supported by this plugin version. */
+  readonly formatWarning?: string
+  /** True when the plugin's own provider switch hides this provider's models. */
+  readonly pluginDisabled?: boolean
   readonly cacheConfig?: { readonly enabled: boolean; readonly ttlSeconds: number }
   readonly storageCache?: {
     readonly exists: boolean
@@ -61,6 +67,15 @@ export function formatStatusReport(
   for (const provider of filtered) {
     lines.push(`\n### Provider: \`${provider.id}\`${provider.name ? ` (${provider.name})` : ""}`)
     lines.push(`- Discovery: ${provider.enabled ? "enabled" : "disabled"}`)
+    if (provider.modelInfoFormat !== undefined) {
+      lines.push(`- modelInfoFormat: \`${provider.modelInfoFormat}\`${provider.formatWarning ? " (unsupported)" : ""}`)
+    }
+    if (provider.formatWarning) {
+      lines.push(`- Format warning: ${provider.formatWarning}`)
+    }
+    if (provider.pluginDisabled) {
+      lines.push("- Provider switch: disabled in plugin preferences; discovered models stay registered but are suppressed")
+    }
 
     if (provider.cacheConfig?.enabled) {
       const cacheStatus = provider.storageCache?.exists
@@ -142,7 +157,7 @@ const noInput = {
 
 export async function registerDiscoveryTools(
   ctx: DiscoveryToolsContext,
-  refresh: () => Promise<RefreshResult>,
+  refresh: (force?: boolean) => Promise<RefreshResult>,
   status: DiscoveryStatusReporter,
 ): Promise<void> {
   await ctx.tool.transform((tools) => {
@@ -152,7 +167,7 @@ export async function registerDiscoveryTools(
       input: noInput,
       execute: async () => {
         try {
-          const result = await refresh()
+          const result = await refresh(true)
           return { content: formatRefreshResult(result) }
         } catch (error) {
           return { content: formatRefreshFailure(error) }

@@ -15,9 +15,19 @@ export interface ProviderDiscoveryOptions {
   readonly includeBy: ModelFieldFilter[]
   readonly excludeBy: ModelFieldFilter[]
   readonly smartModelName: boolean
-  readonly modelInfoFormat?: ModelInfoFormat
+  /**
+   * Raw `modelsDiscovery.modelInfoFormat` value. Kept verbatim, including
+   * unsupported values, so the enricher resolver can warn about them instead
+   * of failing silently.
+   */
+  readonly modelInfoFormat?: ModelInfoFormat | string
   readonly modelInfoEndpoint?: string
   readonly filterNonChat: boolean
+  /**
+   * How often the inventory is re-discovered, in seconds. 0 disables the timer.
+   * When several providers set it, the smallest positive value wins.
+   */
+  readonly refreshIntervalSeconds?: number
   readonly cache?: {
     readonly enabled: boolean
     readonly ttlSeconds: number
@@ -62,8 +72,8 @@ function filters(value: unknown): ModelFieldFilter[] {
   return result
 }
 
-function isModelInfoFormat(value: unknown): value is ModelInfoFormat {
-  return Object.values(ModelInfoFormat).includes(value as ModelInfoFormat)
+function parseModelInfoFormat(value: unknown): ModelInfoFormat | string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined
 }
 
 export function parseProviderDiscoveryOptions(raw: unknown): ProviderDiscoveryOptions | undefined {
@@ -75,15 +85,18 @@ export function parseProviderDiscoveryOptions(raw: unknown): ProviderDiscoveryOp
   const endpoint = typeof value.endpoint === "string" && value.endpoint.startsWith("/") ? value.endpoint : "/v1/models"
   const timeoutMs = typeof value.timeoutMs === "number" && Number.isFinite(value.timeoutMs) && value.timeoutMs > 0
     ? Math.max(1_000, Math.floor(value.timeoutMs))
-    : 5_000
+    : 15_000
 
-  const modelInfoFormat = isModelInfoFormat(value.modelInfoFormat) ? value.modelInfoFormat : undefined
+  const modelInfoFormat = parseModelInfoFormat(value.modelInfoFormat)
   const modelInfoEndpoint = typeof value.modelInfoEndpoint === "string" && value.modelInfoEndpoint.trim().length > 0
     ? value.modelInfoEndpoint.trim()
     : undefined
 
   // Default filterNonChat to true when LiteLLM or ModelsDev is active, matching V1 behavior
   const filterNonChat = typeof value.filterNonChat === "boolean" ? value.filterNonChat : true
+  const refreshIntervalSeconds = typeof value.refreshIntervalSeconds === "number" && Number.isFinite(value.refreshIntervalSeconds) && value.refreshIntervalSeconds >= 0
+    ? Math.floor(value.refreshIntervalSeconds)
+    : undefined
   const cacheValue = object(value.cache)
   const cache = cacheValue?.enabled === true
     ? {
@@ -106,6 +119,7 @@ export function parseProviderDiscoveryOptions(raw: unknown): ProviderDiscoveryOp
     modelInfoFormat,
     modelInfoEndpoint,
     filterNonChat,
+    refreshIntervalSeconds,
     cache,
   }
 }

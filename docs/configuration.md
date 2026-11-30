@@ -14,7 +14,7 @@ OpenCode v2 uses `plugins` and `providers`. The plugin can be declared directly 
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    "opencode-models-discovery@2.1.0"
+    "opencode-models-discovery@2.1.1"
   ],
   "providers": {
     "my-provider": {
@@ -355,26 +355,27 @@ Community provider examples live in [`docs/config_example/`](config_example/).
 
 The generic OpenAI-compatible `/v1/models` endpoint only guarantees a small model list shape. Extra metadata such as context limits, tool calling, reasoning, image input, or structured output is provider-specific, so metadata enrichment is opt-in.
 
-The plugin currently supports ten model info formats:
+The plugin currently supports eleven model info formats:
 
 | Format | Source | Requires `modelInfoEndpoint` | Notes |
 |--------|--------|------------------------------|-------|
 | `"aiproxy"` | AIProxy's discovered `/models` entries plus models.dev | No | Maps inline AIProxy limits, pricing, and declared effort tiers; models.dev supplies general metadata |
 | `"bifrost"` | Fields in Bifrost's `/v1/models` response | No | Reads Bifrost inline limits, modalities, and base pricing when present |
 | `"litellm"` | Provider-specific model info endpoint | No | Uses `/v1/model/info` by default; set `modelInfoEndpoint` to override it |
-| `"models.dev"` | `https://models.dev/models.json` | No | Uses the public models.dev metadata index |
+| `"models.dev"` | `https://models.dev/models.json` | No | Uses the public models.dev metadata index; limits advertised inline by the provider take precedence |
 | `"vllm"` | Fields in the provider's `/v1/models` response | No | Reads vLLM-style `max_model_len` when present |
 | `"lmstudio"` | LM Studio 0.4.0+ `/api/v1/models` inventory | No | Uses `/api/v1/models` by default; set `modelInfoEndpoint` for another path |
 | `"llama-swap"` | Fields in llama-swap's `/v1/models` response | No | Reads inline context, modalities, and function-calling metadata when present |
 | `"omniroute"` | Fields in OmniRoute's `/v1/models` response | No | Reads OmniRoute inline limits, modalities, and capabilities when present |
 | `"openrouter"` | Fields in OpenRouter's `/v1/models` response | No | Reads OpenRouter inline limits, modalities, pricing, capabilities, and reasoning metadata when present |
+| `"openai-compatible"` | Fields in the provider's `/v1/models` response | No | Reads gateway-advertised limits and capabilities inline; models that advertise nothing keep the plugin defaults |
 | `"ollama"` | Ollama's `/api/show` per-model endpoint | No | Uses `/api/show` by default; makes one POST per discovered model id; set `modelInfoEndpoint` for another path or a proxy URL |
 
 > **Configuration syntax**: All examples below use the primary **OpenCode v2** configuration shape (`providers.<id>.settings.modelsDiscovery`). The discovery options (`enabled`, `modelInfoFormat`, `models`, `smartModelName`, etc.) are identical between versions; for legacy OpenCode v1, place the same options under `provider.<id>.options.modelsDiscovery` (with `plugin: ["opencode-models-discovery"]` and `npm: "@ai-sdk/openai-compatible"`).
 
 ### AIProxy Metadata
 
-Use `modelInfoFormat: "aiproxy"` when the configured model-list endpoint returns AIProxy's inline `limits` and `pricing` fields. The plugin makes no second request to AIProxy. It also fetches models.dev for general metadata and display names, then overlays valid AIProxy values. Explicit model configuration remains highest priority.
+Use `modelInfoFormat: "aiproxy"` when the configured model-list endpoint returns AIProxy's inline `limits` and `pricing` fields. The plugin makes no second request to AIProxy. It also fetches models.dev for general metadata and display names, then overlays valid AIProxy values. Limits advertised inline in the model-list entry are kept as the base, so they win over models.dev before the AIProxy `limits` block is applied. Explicit model configuration remains highest priority.
 
 ```jsonc
 {
@@ -425,6 +426,44 @@ AIProxy can advertise supported efforts on each model-list entry with `capabilit
 Recognized effort tiers are `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; each becomes an OpenCode variant with the same `reasoningEffort` value. Unknown values are ignored. A present `effort_tiers` list is authoritative, including an empty or unrecognized-only list, so the plugin will not invent fallback tiers in that case. If the field is absent, the AIProxy enricher adds no variants; OpenCode V2's existing low/medium/high fallback can still apply when the model is otherwise marked as reasoning. The plugin never infers `xhigh` or `max` from a model name; AIProxy must advertise them for each supported model.
 
 `modelInfoEndpoint`, when set for this format, overrides the models.dev metadata URL (default `https://models.dev/models.json`). It does not override `modelsDiscovery.endpoint`, which remains the AIProxy model-list endpoint.
+
+### OpenAI-compatible Inline Metadata
+
+Use `modelInfoFormat: "openai-compatible"` when the provider's own `/v1/models` response carries the limits and capabilities it enforces. Many gateways (CLIProxyAPI, aggregators, self-hosted routers) advertise them inline instead of exposing a separate metadata endpoint. The plugin makes no additional request.
+
+Recognized fields, in priority order:
+
+| Field | Recognized keys |
+|-------|-----------------|
+| Context | `context_length`, `max_context_length`, `limit.context` |
+| Output | `max_completion_tokens`, `max_output_tokens`, `limit.output` |
+| Input | `max_input_tokens`, `limit.input` (dropped when it exceeds the context window) |
+| Display name | `name`, `display_name` |
+| Tools | `tool_call`, `supports_tools`, `capabilities.tools` |
+| Reasoning | `reasoning`, `supports_reasoning`, `capabilities.reasoning` |
+| Image input | `attachment`, `supports_vision`, `capabilities.vision` |
+| Modalities | `modalities.input`/`output`, `architecture.input_modalities`/`output_modalities` |
+
+A model that advertises no context falls back to the plugin defaults (`200000` context / `32000` output), so this format never guesses a limit from the model name. An unsupported `modelInfoFormat` value is reported by `models_discovery_status` and logged instead of being ignored silently.
+
+```jsonc
+{
+  "providers": {
+    "gateway": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://gateway.example.com/v1",
+        "apiKey": "{env:GATEWAY_API_KEY}",
+        "modelsDiscovery": {
+          "enabled": true,
+          "modelInfoFormat": "openai-compatible",
+          "smartModelName": true
+        }
+      }
+    }
+  }
+}
+```
 
 ### llama-swap Model Info
 
@@ -689,6 +728,8 @@ When a discovered model can be matched to models.dev metadata, the plugin may po
 
 The current models.dev data uses a flat `provider/model`-keyed object. Its `limit` object is singular, and its `context`, `input`, and `output` fields are independently optional. `structured_output` and `temperature` may also be omitted; the plugin leaves omitted fields unset rather than inferring `false`. The current models.dev dataset does not provide `variants` metadata.
 
+Limits advertised inline by the provider's `/v1/models` entry take precedence over matching models.dev limits. The plugin reads `context_length` or `max_context_length` for the context window and `max_completion_tokens` or `max_output_tokens` for the output budget, then fills any remaining gap from models.dev. This keeps gateways that front several upstreams (for example CLIProxyAPI or a LiteLLM pool) authoritative for what their own routes accept, while models.dev still supplies names and capabilities.
+
 Matching is intentionally conservative:
 
 - Exact model ids are preferred.
@@ -727,7 +768,7 @@ For providers with custom metadata paths or non-standard behavior:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    "opencode-models-discovery@2.1.0"
+    "opencode-models-discovery@2.1.1"
   ],
   "providers": {
     "lmstudio": {
@@ -776,7 +817,7 @@ In this example:
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    "opencode-models-discovery@2.1.0"
+    "opencode-models-discovery@2.1.1"
   ],
   "providers": {
     "ollama": {

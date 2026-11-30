@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 import { resolveModelInfoEnricher, buildModelInfoURL } from '../../src/core/enricher-resolver'
+import { buildDiscoveryURL } from '../../src/core/model-info-url'
 import { ModelInfoFormat } from '../../src/types/plugin-config'
 
 describe('shared enricher resolver', () => {
+  it('builds discovery URLs with sub-paths and default /v1/models correctly', () => {
+    expect(buildDiscoveryURL('https://spiderssense.com/v1/free', '/v1/models'))
+      .toBe('https://spiderssense.com/v1/free/models')
+    expect(buildDiscoveryURL('https://api.example.com/v1', '/v1/models'))
+      .toBe('https://api.example.com/v1/models')
+    expect(buildDiscoveryURL('https://api.example.com/v1', '/models'))
+      .toBe('https://api.example.com/models')
+    expect(buildDiscoveryURL('https://api.example.com/v1/free', '/custom/path'))
+      .toBe('https://api.example.com/custom/path')
+  })
+
   it('builds absolute and relative model-info URLs correctly', () => {
     expect(buildModelInfoURL('http://127.0.0.1:8000/v1', '/v1/model/info'))
       .toBe('http://127.0.0.1:8000/v1/model/info')
@@ -31,6 +43,19 @@ describe('shared enricher resolver', () => {
 
     expect(enricher).toBeDefined()
     expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('resolves the openai-compatible inline format without a network request', async () => {
+    const fetcher = vi.fn()
+    const enricher = await resolveModelInfoEnricher(
+      { baseURL: 'http://100.64.0.4:8317/v1', fetcher },
+      { format: ModelInfoFormat.OpenAICompatible },
+    )
+
+    expect(enricher).toBeDefined()
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(enricher?.enrich({ id: 'm', context_length: 1_048_576, max_completion_tokens: 384_000 }, { filterNonChat: true }))
+      .toEqual({ limit: { context: 1_048_576, output: 384_000 } })
   })
 
   it('resolves Ollama as a deferred enricher without fetching at resolution time', async () => {

@@ -68,7 +68,8 @@ export async function resolveModelInfoEnricher(
     format === ModelInfoFormat.VLLM ||
     format === ModelInfoFormat.LlamaSwap ||
     format === ModelInfoFormat.OmniRoute ||
-    format === ModelInfoFormat.OpenRouter
+    format === ModelInfoFormat.OpenRouter ||
+    format === ModelInfoFormat.OpenAICompatible
   ) {
     return createModelEnricher(format, null)
   }
