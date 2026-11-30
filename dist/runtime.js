@@ -396,19 +396,6 @@ import path2 from "node:path";
 import { xdgData as xdgData2 } from "xdg-basedir";
 
 // src/types/plugin-config.ts
-var ModelInfoFormat = /* @__PURE__ */ ((ModelInfoFormat2) => {
-  ModelInfoFormat2["Bifrost"] = "bifrost";
-  ModelInfoFormat2["LiteLLM"] = "litellm";
-  ModelInfoFormat2["ModelsDev"] = "models.dev";
-  ModelInfoFormat2["AIProxy"] = "aiproxy";
-  ModelInfoFormat2["VLLM"] = "vllm";
-  ModelInfoFormat2["LMStudio"] = "lmstudio";
-  ModelInfoFormat2["LlamaSwap"] = "llama-swap";
-  ModelInfoFormat2["OmniRoute"] = "omniroute";
-  ModelInfoFormat2["OpenRouter"] = "openrouter";
-  ModelInfoFormat2["Ollama"] = "ollama";
-  return ModelInfoFormat2;
-})(ModelInfoFormat || {});
 var DEFAULT_CACHE_TTL_SECONDS = 86400;
 var DEFAULT_DISCOVERY_CONFIG = {
   enabled: true
@@ -2062,6 +2049,78 @@ function createOllamaEnricher(options) {
 }
 __name(createOllamaEnricher, "createOllamaEnricher");
 
+// src/utils/model-info/openai-compatible.ts
+function hasUsableNumber8(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+__name(hasUsableNumber8, "hasUsableNumber");
+function firstUsableNumber2(...values) {
+  return values.find(hasUsableNumber8);
+}
+__name(firstUsableNumber2, "firstUsableNumber");
+function firstBoolean(...values) {
+  return values.find((value) => typeof value === "boolean");
+}
+__name(firstBoolean, "firstBoolean");
+function record2(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : void 0;
+}
+__name(record2, "record");
+function firstNonEmptyString(...values) {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim().length > 0) return value.trim();
+  }
+  return void 0;
+}
+__name(firstNonEmptyString, "firstNonEmptyString");
+function getModalities5(value) {
+  if (!Array.isArray(value)) return void 0;
+  const supportedModalities = /* @__PURE__ */ new Set(["text", "audio", "image", "video", "pdf"]);
+  const modalities2 = [...new Set(value.filter((modality) => typeof modality === "string").map((modality) => modality.trim().toLowerCase()).map((modality) => modality === "speech" ? "audio" : modality).filter((modality) => supportedModalities.has(modality)))];
+  return modalities2.length > 0 ? modalities2 : void 0;
+}
+__name(getModalities5, "getModalities");
+function createOpenAICompatibleEnricher(_data) {
+  return {
+    enrich(model) {
+      const limitBlock = record2(model.limit);
+      const capabilities = record2(model.capabilities);
+      const architecture = record2(model.architecture);
+      const context = firstUsableNumber2(model.context_length, model.max_context_length, limitBlock?.context);
+      const explicitOutput = firstUsableNumber2(model.max_completion_tokens, model.max_output_tokens, limitBlock?.output);
+      const reportedInput = firstUsableNumber2(model.max_input_tokens, limitBlock?.input);
+      const input = reportedInput !== void 0 && context !== void 0 && reportedInput <= context ? reportedInput : void 0;
+      const result = {};
+      if (context !== void 0) {
+        result.limit = {
+          context,
+          ...explicitOutput !== void 0 ? { output: explicitOutput } : {},
+          ...input !== void 0 ? { input } : {}
+        };
+      }
+      const name = firstNonEmptyString(model.name, model.display_name);
+      if (name) result.metadataName = name;
+      const toolCall = firstBoolean(model.tool_call, model.supports_tools, capabilities?.tools);
+      if (toolCall !== void 0) result.toolCall = toolCall;
+      const reasoning = firstBoolean(model.reasoning, model.supports_reasoning, capabilities?.reasoning);
+      if (reasoning !== void 0) result.reasoning = reasoning;
+      const attachment = firstBoolean(model.attachment, model.supports_vision, capabilities?.vision);
+      if (attachment !== void 0) result.attachment = attachment;
+      const modalitiesBlock = record2(model.modalities);
+      const inputModalities = getModalities5(modalitiesBlock?.input) ?? getModalities5(architecture?.input_modalities);
+      const outputModalities = getModalities5(modalitiesBlock?.output) ?? getModalities5(architecture?.output_modalities);
+      if (inputModalities || outputModalities) {
+        result.modalities = {
+          ...inputModalities ? { input: inputModalities } : {},
+          ...outputModalities ? { output: outputModalities } : {}
+        };
+      }
+      return result;
+    }
+  };
+}
+__name(createOpenAICompatibleEnricher, "createOpenAICompatibleEnricher");
+
 // src/utils/model-info/index.ts
 var MODEL_ENRICHERS = {
   ["models.dev" /* ModelsDev */]: (data) => createModelsDevEnricher(data),
@@ -2072,7 +2131,8 @@ var MODEL_ENRICHERS = {
   ["lmstudio" /* LMStudio */]: (data) => createLMStudioEnricher(data),
   ["litellm" /* LiteLLM */]: (data) => createLiteLLMEnricher(data),
   ["aiproxy" /* AIProxy */]: (data) => createAIProxyEnricher(data),
-  ["openrouter" /* OpenRouter */]: (data) => createOpenRouterEnricher(data)
+  ["openrouter" /* OpenRouter */]: (data) => createOpenRouterEnricher(data),
+  ["openai-compatible" /* OpenAICompatible */]: (data) => createOpenAICompatibleEnricher(data)
 };
 var DEFERRED_MODEL_ENRICHERS = {
   ["ollama" /* Ollama */]: (context) => createOllamaEnricher(context)
@@ -2117,7 +2177,7 @@ async function resolveModelInfoEnricher(context, options) {
     });
     return enricher;
   }
-  if (format === "bifrost" /* Bifrost */ || format === "vllm" /* VLLM */ || format === "llama-swap" /* LlamaSwap */ || format === "omniroute" /* OmniRoute */ || format === "openrouter" /* OpenRouter */) {
+  if (format === "bifrost" /* Bifrost */ || format === "vllm" /* VLLM */ || format === "llama-swap" /* LlamaSwap */ || format === "omniroute" /* OmniRoute */ || format === "openrouter" /* OpenRouter */ || format === "openai-compatible" /* OpenAICompatible */) {
     return createModelEnricher(format, null);
   }
   const deferred = createDeferredModelEnricher(format, {
@@ -2620,6 +2680,7 @@ Supported plugin options under provider.<id>.options.modelsDiscovery:
 - modelInfoFormat="llama-swap": read llama-swap's inline /v1/models context, modalities, and function-calling metadata without another request
 - modelInfoFormat="omniroute": read OmniRoute's documented inline /v1/models limits, modalities, and capabilities without another request
 - modelInfoFormat="openrouter": read OpenRouter's inline /v1/models limits, modalities, pricing, capabilities, and reasoning metadata without another request
+- modelInfoFormat="openai-compatible": read the limits and capabilities an OpenAI-compatible gateway advertises inline in its own /v1/models entries (context_length, max_context_length, limit.context, max_completion_tokens, max_output_tokens, limit.output, max_input_tokens, name/display_name, tool_call, reasoning, attachment, modalities) without another request; models that advertise nothing keep the plugin defaults
 - modelInfoFormat="ollama": discover through the normal /v1/models endpoint, then read per-model context length and capabilities from Ollama's native POST /api/show endpoint
 - filterNonChat: when LiteLLM model info is available, skip non-chat models by default
 - cache.enabled: opt in to a provider-scoped persisted discovery cache of filtered and enriched model configurations; defaults to false
@@ -2649,7 +2710,9 @@ Recommended defaults:
 - use modelInfoFormat="llama-swap" only for llama-swap /v1/models responses; it is an explicit inline-metadata format and does not make another request
 - use modelInfoFormat="omniroute" only for OmniRoute's documented /v1/models response; it is an explicit inline-metadata format and does not make another request
 - use modelInfoFormat="openrouter" only for OpenRouter's /v1/models response; it is an explicit inline-metadata format and does not make another request
+- use modelInfoFormat="openai-compatible" for gateways that publish context_length/max_completion_tokens or a limit{context,output} object inline; it is an explicit inline-metadata format, makes no second request, and is the right choice when a provider advertises more than context_length alone
 - use modelInfoFormat="ollama" for Ollama providers that expose the native /api/show endpoint; it makes one POST per discovered model, keeps going when individual models fail, and does not require modelInfoEndpoint unless Ollama is behind a non-standard path or proxy
+- an unsupported modelInfoFormat value no longer disappears silently: it is reported by models_discovery_status and logged as "Unsupported provider model info format"
 - configure caching only when the user requests it; it is disabled by default
 - the persisted discovery cache belongs to this plugin and is not a replacement for opencode.json
 
@@ -3262,10 +3325,10 @@ function filters(value) {
   return result;
 }
 __name(filters, "filters");
-function isModelInfoFormat(value) {
-  return Object.values(ModelInfoFormat).includes(value);
+function parseModelInfoFormat(value) {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : void 0;
 }
-__name(isModelInfoFormat, "isModelInfoFormat");
+__name(parseModelInfoFormat, "parseModelInfoFormat");
 function parseProviderDiscoveryOptions(raw) {
   const value = object2(raw);
   if (!value) return void 0;
@@ -3273,7 +3336,7 @@ function parseProviderDiscoveryOptions(raw) {
   const models = object2(value.models);
   const endpoint = typeof value.endpoint === "string" && value.endpoint.startsWith("/") ? value.endpoint : "/v1/models";
   const timeoutMs = typeof value.timeoutMs === "number" && Number.isFinite(value.timeoutMs) && value.timeoutMs > 0 ? Math.max(1e3, Math.floor(value.timeoutMs)) : 15e3;
-  const modelInfoFormat = isModelInfoFormat(value.modelInfoFormat) ? value.modelInfoFormat : void 0;
+  const modelInfoFormat = parseModelInfoFormat(value.modelInfoFormat);
   const modelInfoEndpoint = typeof value.modelInfoEndpoint === "string" && value.modelInfoEndpoint.trim().length > 0 ? value.modelInfoEndpoint.trim() : void 0;
   const filterNonChat = typeof value.filterNonChat === "boolean" ? value.filterNonChat : true;
   const refreshIntervalSeconds = typeof value.refreshIntervalSeconds === "number" && Number.isFinite(value.refreshIntervalSeconds) && value.refreshIntervalSeconds >= 0 ? Math.floor(value.refreshIntervalSeconds) : void 0;
@@ -3328,6 +3391,12 @@ Provider "${options.providerID}" not found in discovered inventory.`);
     lines.push(`
 ### Provider: \`${provider.id}\`${provider.name ? ` (${provider.name})` : ""}`);
     lines.push(`- Discovery: ${provider.enabled ? "enabled" : "disabled"}`);
+    if (provider.modelInfoFormat !== void 0) {
+      lines.push(`- modelInfoFormat: \`${provider.modelInfoFormat}\`${provider.formatWarning ? " (unsupported)" : ""}`);
+    }
+    if (provider.formatWarning) {
+      lines.push(`- Format warning: ${provider.formatWarning}`);
+    }
     if (provider.cacheConfig?.enabled) {
       const cacheStatus = provider.storageCache?.exists ? `${provider.storageCache.fresh ? "fresh" : "expired"} (fetched at ${provider.storageCache.fetchedAt ?? "unknown"}, ${provider.storageCache.rawModelCount ?? 0} raw models)` : "no storage cache entry";
       lines.push(`- Cache: enabled (TTL: ${provider.cacheConfig.ttlSeconds}s) | Storage: ${cacheStatus}`);
@@ -3835,8 +3904,8 @@ __name(applyModelOverride, "applyModelOverride");
 var PROVIDER_PREFS_KEY = "providers:disabled";
 function isStoredProviderPrefs(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const record2 = value;
-  return record2.version === 1 && Array.isArray(record2.disabled) && record2.disabled.every((entry) => typeof entry === "string");
+  const record3 = value;
+  return record3.version === 1 && Array.isArray(record3.disabled) && record3.disabled.every((entry) => typeof entry === "string");
 }
 __name(isStoredProviderPrefs, "isStoredProviderPrefs");
 async function loadDisabledProviders(storage) {
@@ -3895,8 +3964,8 @@ function providerList(value) {
   const entries = Array.isArray(value) ? value : value && typeof value === "object" && Array.isArray(value.data) ? value.data : [];
   return entries.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
-    const record2 = entry;
-    const provider = record2.provider && typeof record2.provider === "object" ? record2.provider : entry;
+    const record3 = entry;
+    const provider = record3.provider && typeof record3.provider === "object" ? record3.provider : entry;
     return [provider];
   });
 }
@@ -3905,11 +3974,11 @@ function providerRecords(value) {
   const entries = Array.isArray(value) ? value : value && typeof value === "object" && Array.isArray(value.data) ? value.data : [];
   return entries.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
-    const record2 = entry;
-    const provider = record2.provider && typeof record2.provider === "object" ? record2.provider : entry;
+    const record3 = entry;
+    const provider = record3.provider && typeof record3.provider === "object" ? record3.provider : entry;
     const id = provider.id;
     if (typeof id !== "string") return [];
-    const models = record2.models;
+    const models = record3.models;
     const modelCount = models instanceof Map ? models.size : Array.isArray(models) ? models.length : 0;
     const name = provider.name;
     return [{ id, name: typeof name === "string" ? name : void 0, modelCount }];
@@ -4137,10 +4206,14 @@ async function setupV2(ctx) {
           storageCacheInfo = { exists: false, fresh: false };
         }
       }
+      const modelInfoFormat = providerDiscoveryOptions?.modelInfoFormat;
+      const formatWarning = modelInfoFormat !== void 0 && !isSupportedModelInfoFormat(modelInfoFormat) ? `\`${modelInfoFormat}\` is not a supported modelInfoFormat; limits and capabilities stay at the plugin defaults (${DEFAULT_CONTEXT_TOKEN_LIMIT} context / ${DEFAULT_OUTPUT_TOKEN_LIMIT} output). See docs/configuration.md for the supported values.` : void 0;
       reports.push({
         id: provider.id,
         name: provider.name,
         enabled: providerDiscoveryOptions?.enabled ?? false,
+        ...modelInfoFormat !== void 0 ? { modelInfoFormat } : {},
+        ...formatWarning ? { formatWarning } : {},
         cacheConfig,
         storageCache: storageCacheInfo,
         models

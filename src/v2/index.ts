@@ -6,6 +6,9 @@ import { registerDiscoveryTools, type DiscoveryStatusInput, type DiscoveryStatus
 import type { RefreshResult } from "./tools.js"
 import { createV2StorageCache } from "./storage-cache.js"
 import { discoveryCacheKey, isDiscoveryCacheFresh, sanitizeSensitiveFields } from "../core/discovery-cache.js"
+import { DEFAULT_CONTEXT_TOKEN_LIMIT, DEFAULT_OUTPUT_TOKEN_LIMIT } from "../core/model-types.js"
+import { isSupportedModelInfoFormat } from "../utils/model-info/index.js"
+import { ModelInfoFormat } from "../types/plugin-config.js"
 import { resolveProviderCredential } from "./credential-resolver.js"
 import { DiscoveryRpcDefinition, type RpcCacheEntry, type RpcProviderState } from "./rpc.js"
 import { applyModelOverride, deleteModelOverride, listModelOverrides, setModelOverride } from "./overrides.js"
@@ -348,10 +351,17 @@ export async function setupV2(ctx: Plugin.Context): Promise<() => void> {
         }
       }
 
+      const modelInfoFormat = providerDiscoveryOptions?.modelInfoFormat
+      const formatWarning = modelInfoFormat !== undefined && !isSupportedModelInfoFormat(modelInfoFormat as ModelInfoFormat)
+        ? `\`${modelInfoFormat}\` is not a supported modelInfoFormat; limits and capabilities stay at the plugin defaults (${DEFAULT_CONTEXT_TOKEN_LIMIT} context / ${DEFAULT_OUTPUT_TOKEN_LIMIT} output). See docs/configuration.md for the supported values.`
+        : undefined
+
       reports.push({
         id: provider.id,
         name: provider.name,
         enabled: providerDiscoveryOptions?.enabled ?? false,
+        ...(modelInfoFormat !== undefined ? { modelInfoFormat } : {}),
+        ...(formatWarning ? { formatWarning } : {}),
         cacheConfig,
         storageCache: storageCacheInfo,
         models,

@@ -45,6 +45,19 @@ describe('shared enricher resolver', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
+  it('resolves the openai-compatible inline format without a network request', async () => {
+    const fetcher = vi.fn()
+    const enricher = await resolveModelInfoEnricher(
+      { baseURL: 'http://100.64.0.4:8317/v1', fetcher },
+      { format: ModelInfoFormat.OpenAICompatible },
+    )
+
+    expect(enricher).toBeDefined()
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(enricher?.enrich({ id: 'm', context_length: 1_048_576, max_completion_tokens: 384_000 }, { filterNonChat: true }))
+      .toEqual({ limit: { context: 1_048_576, output: 384_000 } })
+  })
+
   it('resolves Ollama as a deferred enricher without fetching at resolution time', async () => {
     const fetcher = vi.fn().mockResolvedValue({
       ok: true,

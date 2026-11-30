@@ -355,7 +355,7 @@ Community provider examples live in [`docs/config_example/`](config_example/).
 
 The generic OpenAI-compatible `/v1/models` endpoint only guarantees a small model list shape. Extra metadata such as context limits, tool calling, reasoning, image input, or structured output is provider-specific, so metadata enrichment is opt-in.
 
-The plugin currently supports ten model info formats:
+The plugin currently supports eleven model info formats:
 
 | Format | Source | Requires `modelInfoEndpoint` | Notes |
 |--------|--------|------------------------------|-------|
@@ -368,6 +368,7 @@ The plugin currently supports ten model info formats:
 | `"llama-swap"` | Fields in llama-swap's `/v1/models` response | No | Reads inline context, modalities, and function-calling metadata when present |
 | `"omniroute"` | Fields in OmniRoute's `/v1/models` response | No | Reads OmniRoute inline limits, modalities, and capabilities when present |
 | `"openrouter"` | Fields in OpenRouter's `/v1/models` response | No | Reads OpenRouter inline limits, modalities, pricing, capabilities, and reasoning metadata when present |
+| `"openai-compatible"` | Fields in the provider's `/v1/models` response | No | Reads gateway-advertised limits and capabilities inline; models that advertise nothing keep the plugin defaults |
 | `"ollama"` | Ollama's `/api/show` per-model endpoint | No | Uses `/api/show` by default; makes one POST per discovered model id; set `modelInfoEndpoint` for another path or a proxy URL |
 
 > **Configuration syntax**: All examples below use the primary **OpenCode v2** configuration shape (`providers.<id>.settings.modelsDiscovery`). The discovery options (`enabled`, `modelInfoFormat`, `models`, `smartModelName`, etc.) are identical between versions; for legacy OpenCode v1, place the same options under `provider.<id>.options.modelsDiscovery` (with `plugin: ["opencode-models-discovery"]` and `npm: "@ai-sdk/openai-compatible"`).
@@ -425,6 +426,44 @@ AIProxy can advertise supported efforts on each model-list entry with `capabilit
 Recognized effort tiers are `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; each becomes an OpenCode variant with the same `reasoningEffort` value. Unknown values are ignored. A present `effort_tiers` list is authoritative, including an empty or unrecognized-only list, so the plugin will not invent fallback tiers in that case. If the field is absent, the AIProxy enricher adds no variants; OpenCode V2's existing low/medium/high fallback can still apply when the model is otherwise marked as reasoning. The plugin never infers `xhigh` or `max` from a model name; AIProxy must advertise them for each supported model.
 
 `modelInfoEndpoint`, when set for this format, overrides the models.dev metadata URL (default `https://models.dev/models.json`). It does not override `modelsDiscovery.endpoint`, which remains the AIProxy model-list endpoint.
+
+### OpenAI-compatible Inline Metadata
+
+Use `modelInfoFormat: "openai-compatible"` when the provider's own `/v1/models` response carries the limits and capabilities it enforces. Many gateways (CLIProxyAPI, aggregators, self-hosted routers) advertise them inline instead of exposing a separate metadata endpoint. The plugin makes no additional request.
+
+Recognized fields, in priority order:
+
+| Field | Recognized keys |
+|-------|-----------------|
+| Context | `context_length`, `max_context_length`, `limit.context` |
+| Output | `max_completion_tokens`, `max_output_tokens`, `limit.output` |
+| Input | `max_input_tokens`, `limit.input` (dropped when it exceeds the context window) |
+| Display name | `name`, `display_name` |
+| Tools | `tool_call`, `supports_tools`, `capabilities.tools` |
+| Reasoning | `reasoning`, `supports_reasoning`, `capabilities.reasoning` |
+| Image input | `attachment`, `supports_vision`, `capabilities.vision` |
+| Modalities | `modalities.input`/`output`, `architecture.input_modalities`/`output_modalities` |
+
+A model that advertises no context falls back to the plugin defaults (`200000` context / `32000` output), so this format never guesses a limit from the model name. An unsupported `modelInfoFormat` value is reported by `models_discovery_status` and logged instead of being ignored silently.
+
+```jsonc
+{
+  "providers": {
+    "gateway": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://gateway.example.com/v1",
+        "apiKey": "{env:GATEWAY_API_KEY}",
+        "modelsDiscovery": {
+          "enabled": true,
+          "modelInfoFormat": "openai-compatible",
+          "smartModelName": true
+        }
+      }
+    }
+  }
+}
+```
 
 ### llama-swap Model Info
 

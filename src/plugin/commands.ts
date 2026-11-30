@@ -127,6 +127,7 @@ Supported plugin options under provider.<id>.options.modelsDiscovery:
 - modelInfoFormat="llama-swap": read llama-swap's inline /v1/models context, modalities, and function-calling metadata without another request
 - modelInfoFormat="omniroute": read OmniRoute's documented inline /v1/models limits, modalities, and capabilities without another request
 - modelInfoFormat="openrouter": read OpenRouter's inline /v1/models limits, modalities, pricing, capabilities, and reasoning metadata without another request
+- modelInfoFormat="openai-compatible": read the limits and capabilities an OpenAI-compatible gateway advertises inline in its own /v1/models entries (context_length, max_context_length, limit.context, max_completion_tokens, max_output_tokens, limit.output, max_input_tokens, name/display_name, tool_call, reasoning, attachment, modalities) without another request; models that advertise nothing keep the plugin defaults
 - modelInfoFormat="ollama": discover through the normal /v1/models endpoint, then read per-model context length and capabilities from Ollama's native POST /api/show endpoint
 - filterNonChat: when LiteLLM model info is available, skip non-chat models by default
 - cache.enabled: opt in to a provider-scoped persisted discovery cache of filtered and enriched model configurations; defaults to false
@@ -156,7 +157,9 @@ Recommended defaults:
 - use modelInfoFormat="llama-swap" only for llama-swap /v1/models responses; it is an explicit inline-metadata format and does not make another request
 - use modelInfoFormat="omniroute" only for OmniRoute's documented /v1/models response; it is an explicit inline-metadata format and does not make another request
 - use modelInfoFormat="openrouter" only for OpenRouter's /v1/models response; it is an explicit inline-metadata format and does not make another request
+- use modelInfoFormat="openai-compatible" for gateways that publish context_length/max_completion_tokens or a limit{context,output} object inline; it is an explicit inline-metadata format, makes no second request, and is the right choice when a provider advertises more than context_length alone
 - use modelInfoFormat="ollama" for Ollama providers that expose the native /api/show endpoint; it makes one POST per discovered model, keeps going when individual models fail, and does not require modelInfoEndpoint unless Ollama is behind a non-standard path or proxy
+- an unsupported modelInfoFormat value no longer disappears silently: it is reported by models_discovery_status and logged as "Unsupported provider model info format"
 - configure caching only when the user requests it; it is disabled by default
 - the persisted discovery cache belongs to this plugin and is not a replacement for opencode.json
 

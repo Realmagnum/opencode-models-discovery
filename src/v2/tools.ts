@@ -24,6 +24,10 @@ export interface DiscoveryStatusProviderReport {
   readonly id: string
   readonly name?: string
   readonly enabled: boolean
+  /** Raw configured format, echoed so misconfiguration is visible. */
+  readonly modelInfoFormat?: string
+  /** Set when the configured format is not supported by this plugin version. */
+  readonly formatWarning?: string
   readonly cacheConfig?: { readonly enabled: boolean; readonly ttlSeconds: number }
   readonly storageCache?: {
     readonly exists: boolean
@@ -61,6 +65,12 @@ export function formatStatusReport(
   for (const provider of filtered) {
     lines.push(`\n### Provider: \`${provider.id}\`${provider.name ? ` (${provider.name})` : ""}`)
     lines.push(`- Discovery: ${provider.enabled ? "enabled" : "disabled"}`)
+    if (provider.modelInfoFormat !== undefined) {
+      lines.push(`- modelInfoFormat: \`${provider.modelInfoFormat}\`${provider.formatWarning ? " (unsupported)" : ""}`)
+    }
+    if (provider.formatWarning) {
+      lines.push(`- Format warning: ${provider.formatWarning}`)
+    }
 
     if (provider.cacheConfig?.enabled) {
       const cacheStatus = provider.storageCache?.exists

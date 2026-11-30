@@ -53,6 +53,40 @@ describe("V2 model-mapper", () => {
     expect((mapped as any).reasoning).toBe(true)
   })
 
+  it("keeps a supported inline format and passes unknown formats through for a warning", () => {
+    expect(parseProviderDiscoveryOptions({ enabled: true, modelInfoFormat: ModelInfoFormat.OpenAICompatible })?.modelInfoFormat)
+      .toBe("openai-compatible")
+    expect(parseProviderDiscoveryOptions({ enabled: true, modelInfoFormat: "not-a-format" })?.modelInfoFormat)
+      .toBe("not-a-format")
+    expect(parseProviderDiscoveryOptions({ enabled: true, modelInfoFormat: "  " })?.modelInfoFormat)
+      .toBeUndefined()
+  })
+
+  it("enriches gateway-advertised limits through the openai-compatible format", () => {
+    const options = parseProviderDiscoveryOptions({ enabled: true, modelInfoFormat: ModelInfoFormat.OpenAICompatible })!
+    const enricher = createModelEnricher(ModelInfoFormat.OpenAICompatible, null)
+    const mapped = mapToDiscoveredV2Model(discover({
+      id: "gateway-model",
+      context_length: 1_000_000,
+      max_completion_tokens: 128_000,
+      tool_call: true,
+    }, true, enricher), options)
+
+    expect(mapped.limit).toEqual({ context: 1_000_000, output: 128_000 })
+    expect(mapped.capabilities.tools).toBe(true)
+  })
+
+  it("bounds an inline output limit by the advertised context window", () => {
+    const options = parseProviderDiscoveryOptions({ enabled: true, modelInfoFormat: ModelInfoFormat.OpenAICompatible })!
+    const enricher = createModelEnricher(ModelInfoFormat.OpenAICompatible, null)
+    const mapped = mapToDiscoveredV2Model(discover({
+      id: "qwen3.6-35b-a3b",
+      limit: { context: 46_112, output: 235_929 },
+    }, true, enricher), options)
+
+    expect(mapped.limit).toEqual({ context: 46_112, output: 46_112 })
+  })
+
   it("enriches limits from vllm max_model_len", () => {
     const options = parseProviderDiscoveryOptions({ enabled: true, modelInfoFormat: ModelInfoFormat.VLLM })!
     const enricher = createModelEnricher(ModelInfoFormat.VLLM, null)

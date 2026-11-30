@@ -15,7 +15,12 @@ export interface ProviderDiscoveryOptions {
   readonly includeBy: ModelFieldFilter[]
   readonly excludeBy: ModelFieldFilter[]
   readonly smartModelName: boolean
-  readonly modelInfoFormat?: ModelInfoFormat
+  /**
+   * Raw `modelsDiscovery.modelInfoFormat` value. Kept verbatim, including
+   * unsupported values, so the enricher resolver can warn about them instead
+   * of failing silently.
+   */
+  readonly modelInfoFormat?: ModelInfoFormat | string
   readonly modelInfoEndpoint?: string
   readonly filterNonChat: boolean
   /**
@@ -67,8 +72,8 @@ function filters(value: unknown): ModelFieldFilter[] {
   return result
 }
 
-function isModelInfoFormat(value: unknown): value is ModelInfoFormat {
-  return Object.values(ModelInfoFormat).includes(value as ModelInfoFormat)
+function parseModelInfoFormat(value: unknown): ModelInfoFormat | string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined
 }
 
 export function parseProviderDiscoveryOptions(raw: unknown): ProviderDiscoveryOptions | undefined {
@@ -82,7 +87,7 @@ export function parseProviderDiscoveryOptions(raw: unknown): ProviderDiscoveryOp
     ? Math.max(1_000, Math.floor(value.timeoutMs))
     : 15_000
 
-  const modelInfoFormat = isModelInfoFormat(value.modelInfoFormat) ? value.modelInfoFormat : undefined
+  const modelInfoFormat = parseModelInfoFormat(value.modelInfoFormat)
   const modelInfoEndpoint = typeof value.modelInfoEndpoint === "string" && value.modelInfoEndpoint.trim().length > 0
     ? value.modelInfoEndpoint.trim()
     : undefined

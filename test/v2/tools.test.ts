@@ -55,6 +55,25 @@ describe("V2 discovery tools", () => {
     const detailed = formatStatusReport(reports, { details: true })
     expect(detailed).toContain("`local/qwen-3` (Qwen 3): context limit: 32,768, output limit: 8,192 (tools: yes, reasoning: yes)")
 
+    const withWarning = formatStatusReport([{
+      id: "gateway",
+      enabled: true,
+      modelInfoFormat: "openai-compatible",
+      models: [],
+    }])
+    expect(withWarning).toContain("modelInfoFormat: `openai-compatible`")
+    expect(withWarning).not.toContain("(unsupported)")
+
+    const unsupported = formatStatusReport([{
+      id: "gateway",
+      enabled: true,
+      modelInfoFormat: "not-a-format",
+      formatWarning: "`not-a-format` is not a supported modelInfoFormat",
+      models: [],
+    }])
+    expect(unsupported).toContain("modelInfoFormat: `not-a-format` (unsupported)")
+    expect(unsupported).toContain("Format warning: `not-a-format` is not a supported modelInfoFormat")
+
     const rawCached = formatStatusReport(reports, { rawCache: true })
     expect(rawCached).toContain("Storage Raw Cache:")
     expect(rawCached).toContain('"rawModels"')
