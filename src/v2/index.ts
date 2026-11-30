@@ -360,6 +360,7 @@ export async function setupV2(ctx: Plugin.Context): Promise<() => void> {
         id: provider.id,
         name: provider.name,
         enabled: providerDiscoveryOptions?.enabled ?? false,
+        ...(isProviderEnabled(disabledProviders, provider.id) ? {} : { pluginDisabled: true }),
         ...(modelInfoFormat !== undefined ? { modelInfoFormat } : {}),
         ...(formatWarning ? { formatWarning } : {}),
         cacheConfig,

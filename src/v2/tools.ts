@@ -28,6 +28,8 @@ export interface DiscoveryStatusProviderReport {
   readonly modelInfoFormat?: string
   /** Set when the configured format is not supported by this plugin version. */
   readonly formatWarning?: string
+  /** True when the plugin's own provider switch hides this provider's models. */
+  readonly pluginDisabled?: boolean
   readonly cacheConfig?: { readonly enabled: boolean; readonly ttlSeconds: number }
   readonly storageCache?: {
     readonly exists: boolean
@@ -70,6 +72,9 @@ export function formatStatusReport(
     }
     if (provider.formatWarning) {
       lines.push(`- Format warning: ${provider.formatWarning}`)
+    }
+    if (provider.pluginDisabled) {
+      lines.push("- Provider switch: disabled in plugin preferences; discovered models stay registered but are suppressed")
     }
 
     if (provider.cacheConfig?.enabled) {

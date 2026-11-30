@@ -74,6 +74,14 @@ describe("V2 discovery tools", () => {
     expect(unsupported).toContain("modelInfoFormat: `not-a-format` (unsupported)")
     expect(unsupported).toContain("Format warning: `not-a-format` is not a supported modelInfoFormat")
 
+    const switchedOff = formatStatusReport([{
+      id: "gateway",
+      enabled: true,
+      pluginDisabled: true,
+      models: [],
+    }])
+    expect(switchedOff).toContain("Provider switch: disabled in plugin preferences")
+
     const rawCached = formatStatusReport(reports, { rawCache: true })
     expect(rawCached).toContain("Storage Raw Cache:")
     expect(rawCached).toContain('"rawModels"')

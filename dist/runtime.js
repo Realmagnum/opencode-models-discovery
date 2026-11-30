@@ -3397,6 +3397,9 @@ Provider "${options.providerID}" not found in discovered inventory.`);
     if (provider.formatWarning) {
       lines.push(`- Format warning: ${provider.formatWarning}`);
     }
+    if (provider.pluginDisabled) {
+      lines.push("- Provider switch: disabled in plugin preferences; discovered models stay registered but are suppressed");
+    }
     if (provider.cacheConfig?.enabled) {
       const cacheStatus = provider.storageCache?.exists ? `${provider.storageCache.fresh ? "fresh" : "expired"} (fetched at ${provider.storageCache.fetchedAt ?? "unknown"}, ${provider.storageCache.rawModelCount ?? 0} raw models)` : "no storage cache entry";
       lines.push(`- Cache: enabled (TTL: ${provider.cacheConfig.ttlSeconds}s) | Storage: ${cacheStatus}`);
@@ -4212,6 +4215,7 @@ async function setupV2(ctx) {
         id: provider.id,
         name: provider.name,
         enabled: providerDiscoveryOptions?.enabled ?? false,
+        ...isProviderEnabled(disabledProviders, provider.id) ? {} : { pluginDisabled: true },
         ...modelInfoFormat !== void 0 ? { modelInfoFormat } : {},
         ...formatWarning ? { formatWarning } : {},
         cacheConfig,
