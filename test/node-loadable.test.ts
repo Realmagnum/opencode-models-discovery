@@ -15,7 +15,7 @@
  * step the Desktop plugin loader performs.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, renameSync, cpSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, renameSync, cpSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -107,20 +107,37 @@ describe('Node host compatibility (OpenCode Desktop)', () => {
       cpSync(depSource, path.join(stagedRoot, 'node_modules', 'xdg-basedir'), { recursive: true })
     }
 
-    // The combined V1/V2 entrypoint has an external V2 SDK dependency. Install
-    // production dependencies in the temporary consumer just like a package
-    // manager would for a published plugin.
-    const dependencyRoot = path.join(workDir, 'runtime-dependencies')
-    mkdirSync(dependencyRoot, { recursive: true })
-    execFileSync('npm', [
-      'install',
-      '--prefix', dependencyRoot,
-      '--ignore-scripts',
-      '--no-package-lock',
-      '--omit=dev',
-      '@opencode/plugin@2.0.26',
-    ], { stdio: 'pipe', env: cleanNpmEnv() })
-    cpSync(path.join(dependencyRoot, 'node_modules'), path.join(stagedRoot, 'node_modules'), { recursive: true })
+    // The combined V1/V2 entrypoint has an external V2 SDK dependency. Reuse
+    // the SDK already installed in this checkout instead of reaching the npm
+    // registry: Node follows the symlink to its real path, so the SDK's own
+    // dependencies keep resolving from the repository's node_modules. This
+    // keeps the same loader parity while making the test offline and fast.
+    const sdkPackages = ['plugin', 'schema']
+    const localSdk = path.join(repoRoot, 'node_modules', '@opencode', sdkPackages[0])
+    const stagedSdk = path.join(stagedRoot, 'node_modules', '@opencode', sdkPackages[0])
+    if (existsSync(localSdk)) {
+      for (const name of sdkPackages) {
+        const local = path.join(repoRoot, 'node_modules', '@opencode', name)
+        const staged = path.join(stagedRoot, 'node_modules', '@opencode', name)
+        if (existsSync(local)) {
+          mkdirSync(path.dirname(staged), { recursive: true })
+          symlinkSync(local, staged, 'dir')
+        }
+      }
+    } else {
+      // Fallback for CI checkouts without a local install.
+      const dependencyRoot = path.join(workDir, 'runtime-dependencies')
+      mkdirSync(dependencyRoot, { recursive: true })
+      execFileSync('npm', [
+        'install',
+        '--prefix', dependencyRoot,
+        '--ignore-scripts',
+        '--no-package-lock',
+        '--omit=dev',
+        '@opencode/plugin@2.0.26',
+      ], { stdio: 'pipe', env: cleanNpmEnv() })
+      cpSync(path.join(dependencyRoot, 'node_modules'), path.join(stagedRoot, 'node_modules'), { recursive: true })
+    }
   }, 180_000)
 
   afterAll(() => {

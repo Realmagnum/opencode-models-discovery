@@ -47,11 +47,15 @@
     "validate:package": "npm run compile && npm pack --dry-run --ignore-scripts",
     "validate": "npm run lint && npm run typecheck && npm run test:run",
     "validate:config": "bun scripts/validate-config.ts",
+    "check:dom": "node ../opencode-plugin-dom/scripts/check-dom.mjs .",
     "release": "bun scripts/release.ts",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
     "opencode",
+    "opencode-plugin",
+    "opencode-desktop",
+    "opencode-gui",
     "openai-compatible",
     "model-discovery",
     "plugin",
@@ -61,7 +65,7 @@
     "lm-studio",
     "localai"
   ],
-  "author": "",
+  "author": "Realmagnum <realmagnum@gmail.com>",
   "license": "MIT",
   "engines": {
     "opencode": ">=1.18.29"
