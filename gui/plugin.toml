@@ -1,0 +1,11 @@
+id = "models-discovery"
+name = "Models Discovery"
+version = "2.3.0"
+contract = "1.22"
+description = "Manage dynamically discovered models, provider switches, cache, and per-model overrides across connected OpenCode servers."
+entry = "init.js"
+capabilities = ["server-rpc"]
+
+[[stores]]
+name = "selected-server"
+scope = "global"

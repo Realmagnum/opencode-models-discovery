@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@realmagnum/opencode-models-discovery",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "OpenCode plugin for auto-discovery of OpenAI-compatible models with dynamic provider configuration",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,11 +20,12 @@
       "default": "./dist/tui.js"
     },
     "./gui-experimental": {
-      "default": "./dist/gui-experimental.cjs"
+      "default": "./gui/plugin.toml"
     }
   },
   "files": [
     "dist",
+    "gui",
     "src"
   ],
   "scripts": {
@@ -35,7 +36,7 @@
     "test:watch": "vitest watch",
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",
-    "compile": "npm run compile:runtime && npm run compile:root && npm run compile:server && npm run compile:tui && npm run compile:gui",
+    "compile": "npm run compile:runtime && npm run compile:root && npm run compile:server && npm run compile:tui",
     "compile:runtime": "esbuild src/runtime.ts --bundle --format=esm --platform=node --packages=external --target=node18 --sourcemap --keep-names --outfile=dist/runtime.js",
     "compile:root": "esbuild src/index.ts --format=esm --platform=node --packages=external --target=node18 --sourcemap --keep-names --outfile=dist/index.js",
     "compile:server": "esbuild src/server.ts --format=esm --platform=node --packages=external --target=node18 --sourcemap --keep-names --outfile=dist/server.js",
@@ -79,7 +80,8 @@
     "xdg-basedir": "^5.1.0"
   },
   "peerDependencies": {
-    "@opencode-ai/plugin": ">=1.18.29"
+    "@opencode-ai/plugin": ">=1.18.29",
+    "effect": "^4.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
