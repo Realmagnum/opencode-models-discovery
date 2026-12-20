@@ -85,15 +85,21 @@ describe('Node host compatibility (OpenCode Desktop)', () => {
     // Build the distributable first when the package declares how to.
     const scripts = (readPackageManifest(repoRoot) as unknown as { scripts?: Record<string, string> }).scripts ?? {}
     if (scripts['compile']) {
-      execFileSync('npm', ['run', 'compile'], { cwd: repoRoot, stdio: 'pipe', env: cleanNpmEnv() })
+      execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'compile'], {
+        cwd: repoRoot,
+        stdio: 'pipe',
+        env: cleanNpmEnv(),
+        shell: process.platform === 'win32',
+      })
     }
 
     // Stage the package exactly as npm would publish it (respecting files/),
     // without triggering lifecycle scripts.
-    execFileSync('npm', ['pack', '--pack-destination', workDir, '--ignore-scripts'], {
+    execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['pack', '--pack-destination', workDir, '--ignore-scripts'], {
       cwd: repoRoot,
       stdio: 'pipe',
       env: cleanNpmEnv(),
+      shell: process.platform === 'win32',
     })
     const tarball = readdirSync(workDir).find((f) => f.endsWith('.tgz'))
     if (!tarball) throw new Error('npm pack produced no tarball')
@@ -121,7 +127,7 @@ describe('Node host compatibility (OpenCode Desktop)', () => {
         const staged = path.join(stagedRoot, 'node_modules', '@opencode', name)
         if (existsSync(local)) {
           mkdirSync(path.dirname(staged), { recursive: true })
-          symlinkSync(local, staged, 'dir')
+          symlinkSync(local, staged, process.platform === 'win32' ? 'junction' : 'dir')
         }
       }
     } else {

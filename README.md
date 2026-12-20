@@ -2,6 +2,10 @@
 
 > **Fork notice.** This is the `@realmagnum/opencode-models-discovery` fork. It adds OpenCode Desktop settings for
 > provider switches and per-server management on top of upstream `opencode-models-discovery`.
+>
+> **OpenCode Desktop `>= 2.6.0` (Rune / Psychoscript)**: native `SettingsPage` in `gui/` (`gui/plugin.toml`, `capabilities = ["server-rpc"]`).
+> Coexists cleanly with OpenCode 2.6.4's built-in `provider.<id>.discovery` (this plugin is strictly opt-in per provider via `settings.modelsDiscovery.enabled: true`).
+> For **OpenCode Desktop `<= 2.5.1` (Electron)**, the frozen legacy bundle is in `legacy/electron-plugin/`.
 
 [![npm version](https://img.shields.io/npm/v/@realmagnum/opencode-models-discovery.svg?color=blue)](https://www.npmjs.com/package/@realmagnum/opencode-models-discovery)
 [![npm downloads](https://img.shields.io/npm/dt/@realmagnum/opencode-models-discovery.svg)](https://www.npmjs.com/package/@realmagnum/opencode-models-discovery)
